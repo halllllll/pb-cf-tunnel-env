@@ -1,0 +1,51 @@
+services:
+  # Cloudflare Tunnel でちゃんとコンテナのアプリが見れるか確認用
+  # Cloudflare Tunnel の管理画面で　http://helloworld:80 を設定し、作成した Tunnel のサブドメインにアクセスすると、（他の設定が間違ってなければ）nginx　のデフォルトページが見れるはず
+  # helloworld:
+  #   image: nginx:alpine
+  #   restart: unless-stopped
+  #   depends_on:
+  #     - cloudflared
+  #   networks:
+  #     - cf_tunnel
+  #   ports:
+  #     - "9485:80"
+  pb:
+    container_name: pocketbase
+    build:
+      context: .
+      dockerfile: Dockerfile
+    working_dir: /app
+    ports:
+      - "8785:8785"
+    volumes:
+      - ./pb_data:/app/pb_data
+    depends_on:
+      cloudflared:
+        condition: service_healthy
+    networks:
+      - cf_tunnel
+
+  cloudflared:
+    container_name: cloudflare_tunnel
+    image: cloudflare/cloudflared:latest
+    hostname: zatsu-cf-tunnel
+    restart: unless-stopped
+    command: tunnel --no-autoupdate run
+    environment:
+      TUNNEL_TOKEN: ${CF_TUNNEL_TOKEN}
+    healthcheck:
+      test: ["CMD", "cloudflared", "--version"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 30s
+    networks:
+      - cf_tunnel
+
+networks:
+  cf_tunnel:
+    driver: bridge
+
+volumes:
+  pb_data:
